@@ -1,15 +1,16 @@
 /*
  * exporters.js -- output generators.
  *
- *   Unified 3D model:
- *     - Binary STL (single material): body + black cells raised as relief.
- *     - 3MF (two materials): white body/cells + black cells, flush 2-colour.
+ *   3D model (binary STL):
+ *     - 1-colour: body + black marker cells merged into one mesh.
+ *     - 2-colour: a ZIP of two aligned meshes (white cube + black marker) so
+ *       the slicer can print each part in a different filament.
  *   Assembly net:
  *     - SVG sheet of every face marker at true mm scale (print / laser).
  *     - ZIP of per-face PNGs.
  *   Preview snapshot: PNG of the current 3D view.
  *
- * Geometry helpers reuse window.Polyhedra.V. 3MF zipping uses fflate.
+ * Geometry helpers reuse window.Polyhedra.V. ZIP packing uses fflate.
  */
 (function (global) {
   "use strict";
@@ -152,14 +153,6 @@
       "model/stl");
   }
 
-  function uuid() {
-    if (global.crypto && global.crypto.randomUUID) return global.crypto.randomUUID();
-    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-      const r = (Math.random() * 16) | 0;
-      return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
-    });
-  }
-
   // Two-colour geometry.
   //   raised (default): white = plain body, black = marker cells raised.
   //   flush           : white = body + white cells, black = black cells,
@@ -181,119 +174,37 @@
     const h = opts.tileHeightMm == null ? 1.0 : opts.tileHeightMm;
     const { whiteTris, blackTris } = twoColorTris(solid, grids, h, opts.style);
     const name = opts.name || "marker-solid";
-    const readme =
-      "Two-colour print from two STL files\r\n" +
-      "===================================\r\n\r\n" +
-      name + "_white.stl  ->  light / white filament\r\n" +
-      name + "_black.stl  ->  dark / black filament\r\n\r\n" +
-      "Both files use the same origin, so they line up automatically.\r\n" +
-      "In your slicer: load both files and choose \"load as a single object\r\n" +
-      "with multiple parts\" (Prusa/Bambu), or add one object then right-click\r\n" +
-      "> Add part > the other file. Then assign a different filament / colour\r\n" +
-      "to each part and slice.\r\n";
+    const CRLF = "\r\n";
+    const readme = [
+      "Two-colour print from two STL files",
+      "===================================",
+      "",
+      name + "_white.stl  =  the cube      ->  filament 1 (e.g. white)",
+      name + "_black.stl  =  the marker    ->  filament 2 (e.g. black)",
+      "",
+      "Both files share the same origin, so they line up automatically.",
+      "",
+      "Bambu Studio / Orca:",
+      "  1. Select BOTH .stl files and drag them into the app together.",
+      "  2. When asked \"Load these files as a single object with multiple",
+      "     parts?\", click YES.",
+      "     (Or: load the _white cube, then right-click it > Add part >",
+      "      pick the _black.stl file.)",
+      "  3. In the objects list, click the \"..._black\" part.",
+      "  4. Set its filament to slot 2 (click the filament dot, or",
+      "     right-click > Change filament).",
+      "  5. Slice and print.",
+      "",
+      "PrusaSlicer / Cura work the same way: load both, make the marker a",
+      "part/mesh of the cube, and give it a second extruder / colour.",
+      "",
+    ].join(CRLF);
     const files = {};
     files[name + "_white.stl"] = trisToSTL(whiteTris);
     files[name + "_black.stl"] = trisToSTL(blackTris);
     files["HOW-TO.txt"] = new TextEncoder().encode(readme);
     const zipped = global.fflate.zipSync(files, { level: 6 });
     download(zipped, name + "_stl_2colour.zip", "application/zip");
-  }
-
-  // ---- 3MF (multi-material, flush 2-colour) ------------------------------
-
-  function meshXML(tris) {
-    // dedupe vertices
-    const map = new Map();
-    const verts = [];
-    const key = (p) =>
-      p[0].toFixed(4) + "," + p[1].toFixed(4) + "," + p[2].toFixed(4);
-    function idx(p) {
-      const k = key(p);
-      let i = map.get(k);
-      if (i === undefined) {
-        i = verts.length;
-        map.set(k, i);
-        verts.push(p);
-      }
-      return i;
-    }
-    const tri = tris.map((t) => [idx(t[0]), idx(t[1]), idx(t[2])]);
-    let vx = "";
-    for (const p of verts)
-      vx += `<vertex x="${p[0].toFixed(4)}" y="${p[1].toFixed(4)}" z="${p[2].toFixed(4)}"/>`;
-    let tx = "";
-    for (const t of tri) tx += `<triangle v1="${t[0]}" v2="${t[1]}" v3="${t[2]}"/>`;
-    return `<mesh><vertices>${vx}</vertices><triangles>${tx}</triangles></mesh>`;
-  }
-
-  function build3MF(solid, grids, opts) {
-    opts = opts || {};
-    const h = opts.tileHeightMm == null ? 1.0 : opts.tileHeightMm;
-    const { whiteTris, blackTris } = twoColorTris(solid, grids, h, opts.style);
-    const name = opts.name || "marker-solid";
-
-    // Bambu Studio / OrcaSlicer project: ONE assembled object with two parts
-    // (cube + marker), each pre-assigned to a filament in model_settings.config
-    // so it opens ready to print in two colours (no manual part setup).
-    const MAT = 1, WHITE = 2, BLACK = 3, ASM = 4;
-    const T = "1 0 0 0 1 0 0 0 1 0 0 0";
-    const model =
-      `<?xml version="1.0" encoding="UTF-8"?>\n` +
-      `<model unit="millimeter" xml:lang="en-US" ` +
-      `xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" ` +
-      `xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06">` +
-      `<metadata name="Application" value="Polyhedron ArUco Marker Generator"/>` +
-      `<resources>` +
-      `<basematerials id="${MAT}">` +
-      `<base name="white" displaycolor="#F5F5F5FF"/>` +
-      `<base name="black" displaycolor="#111111FF"/>` +
-      `</basematerials>` +
-      `<object id="${WHITE}" p:UUID="${uuid()}" type="model" pid="${MAT}" pindex="0">${meshXML(whiteTris)}</object>` +
-      `<object id="${BLACK}" p:UUID="${uuid()}" type="model" pid="${MAT}" pindex="1">${meshXML(blackTris)}</object>` +
-      `<object id="${ASM}" p:UUID="${uuid()}" type="model"><components>` +
-      `<component p:path="/3D/3dmodel.model" objectid="${WHITE}" p:UUID="${uuid()}" transform="${T}"/>` +
-      `<component p:path="/3D/3dmodel.model" objectid="${BLACK}" p:UUID="${uuid()}" transform="${T}"/>` +
-      `</components></object>` +
-      `</resources>` +
-      `<build p:UUID="${uuid()}"><item objectid="${ASM}" p:UUID="${uuid()}" transform="${T}" printable="1"/></build>` +
-      `</model>`;
-
-    const settings =
-      `<?xml version="1.0" encoding="UTF-8"?>\n` +
-      `<config>` +
-      `<object id="${ASM}">` +
-      `<metadata key="name" value="${name}"/>` +
-      `<metadata key="extruder" value="1"/>` +
-      `<part id="${WHITE}" subtype="normal_part">` +
-      `<metadata key="name" value="cube"/><metadata key="extruder" value="1"/></part>` +
-      `<part id="${BLACK}" subtype="normal_part">` +
-      `<metadata key="name" value="marker"/><metadata key="extruder" value="2"/></part>` +
-      `</object></config>`;
-
-    const contentTypes =
-      `<?xml version="1.0" encoding="UTF-8"?>\n` +
-      `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
-      `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
-      `<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>` +
-      `<Default Extension="config" ContentType="application/xml"/>` +
-      `</Types>`;
-
-    const rels =
-      `<?xml version="1.0" encoding="UTF-8"?>\n` +
-      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
-      `<Relationship Target="/3D/3dmodel.model" Id="rel0" ` +
-      `Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>` +
-      `</Relationships>`;
-
-    const enc = (s) => new TextEncoder().encode(s);
-    const files = {
-      "[Content_Types].xml": enc(contentTypes),
-      "_rels/.rels": enc(rels),
-      "3D/3dmodel.model": enc(model),
-      "Metadata/model_settings.config": enc(settings),
-    };
-    const zipped = global.fflate.zipSync(files, { level: 6 });
-    download(zipped, name + ".3mf", "model/3mf");
   }
 
   // ---- SVG net sheet -----------------------------------------------------
@@ -383,7 +294,6 @@
   global.Exporters = {
     exportSTL,
     exportSTLColorZip,
-    build3MF,
     exportNetSVG,
     buildNetSVG,
     exportFacePNGZip,

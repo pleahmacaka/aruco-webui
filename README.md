@@ -27,10 +27,12 @@ filled edge-to-edge; other faces get the largest safely-inscribed square).
   (comma-separated), or one-click randomize.
 - **Interactive 3D preview** (three.js) that updates live.
 - **Exports:**
-  - **STL** (single material): solid body with the black modules raised as a
-    tactile relief — one-colour print or paint-fill.
-  - **3MF** (two materials): white body + black modules as separate, flush
-    colour bodies — assign two filaments in your slicer (Bambu / Prusa / Cura).
+  - **STL (1-colour):** solid body with the black modules raised as a tactile
+    relief — single-filament print or paint-fill.
+  - **STL (2-colour):** a ZIP with two aligned meshes — the white cube and the
+    black marker — plus a HOW-TO. Load both into your slicer (Bambu / Prusa /
+    Cura), make the marker a part of the cube, and give it a second filament.
+    Marker style can be **Raised** or **Flush**.
   - **SVG net:** every face marker at true millimetre size on one sheet —
     print on a sticker/label or laser-cut, then glue onto a printed blank.
   - **Face PNGs:** a ZIP of one PNG per face.
