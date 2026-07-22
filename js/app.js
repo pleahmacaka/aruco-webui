@@ -33,7 +33,9 @@
       "start-id", "manual-ids", "auto-field", "manual-field", "btn-random",
       "size", "quiet", "margin", "feat-h", "tile-h",
       "btn-stl", "btn-3mf", "btn-svg", "btn-png", "btn-snap",
-      "btn-config", "btn-code", "btn-copy-info",
+      "btn-code", "btn-copy-info",
+      "json-editor", "json-status", "btn-json-copy", "btn-json-download",
+      "btn-json-import", "json-file",
       "modal", "modal-title", "modal-body", "modal-actions", "modal-close",
       "metrics", "warn",
     ].forEach((k) => (el[k] = $(k)));
@@ -192,6 +194,7 @@
 
     updateMetrics(solid, cfg);
     showWarnings(warnings);
+    refreshJsonView();
   }
 
   function updateMetrics(solid, cfg) {
@@ -421,41 +424,72 @@
     el.modal.classList.add("hidden");
   }
 
-  function openConfig() {
-    const ta = document.createElement("textarea");
-    ta.className = "modal-textarea";
-    ta.spellcheck = false;
-    ta.value = JSON.stringify(getConfigObject(), null, 2);
-    const file = document.createElement("input");
-    file.type = "file";
-    file.accept = ".json,application/json";
-    file.style.display = "none";
-    file.addEventListener("change", () => {
-      const f = file.files && file.files[0];
-      if (!f) return;
-      const r = new FileReader();
-      r.onload = () => { ta.value = String(r.result); };
-      r.readAsText(f);
+  // ---- inline JSON editor (live two-way) ---------------------------------
+
+  let jsonEditing = false;
+  let jsonTimer = null;
+
+  function setJsonStatus(msg, kind) {
+    const s = el["json-status"];
+    if (!s) return;
+    s.textContent = msg || "";
+    s.className = "json-status" + (kind ? " " + kind : "");
+  }
+
+  // Mirror the current config into the editor, unless the user is editing it.
+  function refreshJsonView() {
+    const ed = el["json-editor"];
+    if (!ed || jsonEditing) return;
+    ed.value = JSON.stringify(getConfigObject(), null, 2);
+    setJsonStatus("", "");
+  }
+
+  // Parse the editor and apply it live; report validation status inline.
+  function tryApplyJson() {
+    const ed = el["json-editor"];
+    let obj;
+    try {
+      obj = JSON.parse(ed.value);
+    } catch (e) {
+      setJsonStatus("✗ " + e.message, "err");
+      return;
+    }
+    try {
+      applyConfig(obj);
+      setJsonStatus("✓ applied", "ok");
+    } catch (e) {
+      setJsonStatus("✗ " + e.message, "err");
+    }
+  }
+
+  function importJsonFile() {
+    const inp = el["json-file"];
+    const f = inp && inp.files && inp.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      el["json-editor"].value = String(r.result);
+      tryApplyJson();
+    };
+    r.readAsText(f);
+    inp.value = ""; // allow re-importing the same file
+  }
+
+  function setupAccordion() {
+    document.querySelectorAll(".panel .group > h2").forEach((h) => {
+      h.setAttribute("role", "button");
+      h.tabIndex = 0;
+      const toggle = () => h.parentElement.classList.toggle("collapsed");
+      h.addEventListener("click", toggle);
+      h.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); }
+      });
     });
-    const body = document.createElement("div");
-    body.appendChild(ta);
-    body.appendChild(file);
-    openModal("Configuration (JSON)", body, [
-      { label: "Apply", cls: "primary", onClick: function () {
-          try {
-            applyConfig(JSON.parse(ta.value));
-            ta.value = JSON.stringify(getConfigObject(), null, 2);
-          } catch (e) {
-            alert("Invalid JSON: " + e.message);
-          }
-        } },
-      { label: "Copy", onClick: function (b) { copyText(ta.value, b); } },
-      { label: "Download", onClick: function () {
-          downloadText(ta.value, baseName() + ".json", "application/json");
-        } },
-      { label: "Import file", onClick: function () { file.click(); } },
-      { label: "Close", onClick: closeModal },
-    ]);
+    // on phones, start with the tall JSON editor collapsed to save space
+    if (window.matchMedia && window.matchMedia("(max-width: 820px)").matches) {
+      const cfg = document.getElementById("group-config");
+      if (cfg) cfg.classList.add("collapsed");
+    }
   }
 
   function openCode() {
@@ -580,7 +614,6 @@
       e.stopPropagation();
       copyText(lastMetricsText, el["btn-copy-info"]);
     });
-    el["btn-config"].addEventListener("click", openConfig);
     el["btn-code"].addEventListener("click", openCode);
     el["modal-close"].addEventListener("click", closeModal);
     el.modal.addEventListener("click", (e) => {
@@ -589,6 +622,23 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") closeModal();
     });
+
+    // inline JSON editor (live two-way sync)
+    const ed = el["json-editor"];
+    ed.addEventListener("focus", () => { jsonEditing = true; });
+    ed.addEventListener("blur", () => { jsonEditing = false; refreshJsonView(); });
+    ed.addEventListener("input", () => {
+      clearTimeout(jsonTimer);
+      jsonTimer = setTimeout(tryApplyJson, 400);
+    });
+    el["btn-json-copy"].addEventListener("click", (e) =>
+      copyText(ed.value, e.currentTarget));
+    el["btn-json-download"].addEventListener("click", () =>
+      downloadText(ed.value, baseName() + ".json", "application/json"));
+    el["btn-json-import"].addEventListener("click", () => el["json-file"].click());
+    el["json-file"].addEventListener("change", importJsonFile);
+
+    setupAccordion();
   }
 
   function boot() {

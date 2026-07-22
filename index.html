@@ -100,12 +100,20 @@
         </div>
       </section>
 
-      <section class="group">
-        <h2>Config &amp; code</h2>
+      <section class="group" id="group-config">
+        <h2>Config (JSON)</h2>
+        <div class="field">
+          <textarea id="json-editor" class="json-editor" rows="12" spellcheck="false"
+            aria-label="Editable configuration as JSON"></textarea>
+          <div class="json-status" id="json-status"></div>
+        </div>
         <div class="export-grid">
-          <button type="button" id="btn-config">Config JSON</button>
+          <button type="button" id="btn-json-copy">Copy</button>
+          <button type="button" id="btn-json-download">Download</button>
+          <button type="button" id="btn-json-import">Import file</button>
           <button type="button" id="btn-code">cv2 code</button>
         </div>
+        <input type="file" id="json-file" accept=".json,application/json" hidden />
       </section>
     </aside>
 
