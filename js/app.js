@@ -90,6 +90,9 @@
       manualIds: el["manual-ids"].value,
       featH: clamp(parseFloat(el["feat-h"].value) || 0.8, 0.1, 10),
       tileH: clamp(parseFloat(el["tile-h"].value) || 1.0, 0.2, 10),
+      markerStyle:
+        (document.querySelector('input[name="markerstyle"]:checked') || {}).value ||
+        "raised",
     };
   }
 
@@ -297,6 +300,7 @@
       idMode: c.idmode,
       reliefHeightMm: c.featH,
       tileHeightMm: c.tileH,
+      markerStyle: c.markerStyle,
     };
     if (c.idmode === "auto") obj.startId = c.startId;
     else obj.ids = parseManual(c.manualIds);
@@ -326,6 +330,11 @@
     if (obj.markerFillPercent != null) el.margin.value = obj.markerFillPercent;
     if (obj.reliefHeightMm != null) el["feat-h"].value = obj.reliefHeightMm;
     if (obj.tileHeightMm != null) el["tile-h"].value = obj.tileHeightMm;
+    if (obj.markerStyle === "raised" || obj.markerStyle === "flush") {
+      const rs = document.querySelector(
+        'input[name="markerstyle"][value="' + obj.markerStyle + '"]');
+      if (rs) rs.checked = true;
+    }
     const manual = obj.idMode === "manual" || (Array.isArray(obj.ids) && obj.idMode == null);
     el.idmode.find((r) => r.value === (manual ? "manual" : "auto")).checked = true;
     toggleIdMode();
@@ -527,6 +536,7 @@
       if (!state) return;
       Exporters.exportSTLColorZip(state.solid, state.grids, {
         tileHeightMm: state.cfg.tileH,
+        style: state.cfg.markerStyle,
         name: baseName(),
       });
     };
@@ -534,6 +544,7 @@
       if (!state) return;
       Exporters.build3MF(state.solid, state.grids, {
         tileHeightMm: state.cfg.tileH,
+        style: state.cfg.markerStyle,
         name: baseName(),
       });
     };
@@ -616,6 +627,10 @@
       })
     );
     el["btn-random"].addEventListener("click", randomizeIds);
+    // style only affects the 2-colour export geometry, but regenerate so
+    // state.cfg (used by the export handlers) and the JSON view stay current
+    document.querySelectorAll('input[name="markerstyle"]').forEach((r) =>
+      r.addEventListener("change", generate));
 
     el["btn-copy-info"].addEventListener("click", (e) => {
       e.stopPropagation();

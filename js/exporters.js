@@ -152,15 +152,34 @@
       "model/stl");
   }
 
-  // ---- STL, colour-separated (two files, flush 2-colour) -----------------
+  function uuid() {
+    if (global.crypto && global.crypto.randomUUID) return global.crypto.randomUUID();
+    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+      const r = (Math.random() * 16) | 0;
+      return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
+    });
+  }
+
+  // Two-colour geometry.
+  //   raised (default): white = plain body, black = marker cells raised.
+  //   flush           : white = body + white cells, black = black cells,
+  //                     both a thin coplanar tile (smooth 2-colour face).
+  function twoColorTris(solid, grids, h, style) {
+    if (style === "flush") {
+      const { white, black } = cellTris(solid, grids, h, 0);
+      return { whiteTris: bodyTris(solid).concat(white), blackTris: black };
+    }
+    const { black } = cellTris(solid, grids, 0, h);
+    return { whiteTris: bodyTris(solid), blackTris: black };
+  }
+
+  // ---- STL, colour-separated (two files) ---------------------------------
   // STL has no material info, so colour separation is done with one file per
   // colour. Both meshes share the same origin, so they align automatically.
   function exportSTLColorZip(solid, grids, opts) {
     opts = opts || {};
     const h = opts.tileHeightMm == null ? 1.0 : opts.tileHeightMm;
-    // white = plain solid body; black = only the marker's black cells (raised)
-    const { black } = cellTris(solid, grids, 0, h);
-    const whiteTris = bodyTris(solid);
+    const { whiteTris, blackTris } = twoColorTris(solid, grids, h, opts.style);
     const name = opts.name || "marker-solid";
     const readme =
       "Two-colour print from two STL files\r\n" +
@@ -174,7 +193,7 @@
       "to each part and slice.\r\n";
     const files = {};
     files[name + "_white.stl"] = trisToSTL(whiteTris);
-    files[name + "_black.stl"] = trisToSTL(black);
+    files[name + "_black.stl"] = trisToSTL(blackTris);
     files["HOW-TO.txt"] = new TextEncoder().encode(readme);
     const zipped = global.fflate.zipSync(files, { level: 6 });
     download(zipped, name + "_stl_2colour.zip", "application/zip");
@@ -210,31 +229,53 @@
   function build3MF(solid, grids, opts) {
     opts = opts || {};
     const h = opts.tileHeightMm == null ? 1.0 : opts.tileHeightMm;
-    // white = the plain solid body; black = only the marker's black cells,
-    // raised as a thin layer -> a white cube with a black marker.
-    const { black } = cellTris(solid, grids, 0, h);
-    const whiteTris = bodyTris(solid);
+    const { whiteTris, blackTris } = twoColorTris(solid, grids, h, opts.style);
+    const name = opts.name || "marker-solid";
 
+    // Bambu Studio / OrcaSlicer project: ONE assembled object with two parts
+    // (cube + marker), each pre-assigned to a filament in model_settings.config
+    // so it opens ready to print in two colours (no manual part setup).
+    const MAT = 1, WHITE = 2, BLACK = 3, ASM = 4;
+    const T = "1 0 0 0 1 0 0 0 1 0 0 0";
     const model =
       `<?xml version="1.0" encoding="UTF-8"?>\n` +
       `<model unit="millimeter" xml:lang="en-US" ` +
-      `xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">` +
+      `xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" ` +
+      `xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06">` +
+      `<metadata name="Application" value="Polyhedron ArUco Marker Generator"/>` +
       `<resources>` +
-      `<basematerials id="1">` +
-      `<base name="white" displaycolor="#FFFFFFFF"/>` +
+      `<basematerials id="${MAT}">` +
+      `<base name="white" displaycolor="#F5F5F5FF"/>` +
       `<base name="black" displaycolor="#111111FF"/>` +
       `</basematerials>` +
-      `<object id="2" type="model" pid="1" pindex="0">${meshXML(whiteTris)}</object>` +
-      `<object id="3" type="model" pid="1" pindex="1">${meshXML(black)}</object>` +
+      `<object id="${WHITE}" p:UUID="${uuid()}" type="model" pid="${MAT}" pindex="0">${meshXML(whiteTris)}</object>` +
+      `<object id="${BLACK}" p:UUID="${uuid()}" type="model" pid="${MAT}" pindex="1">${meshXML(blackTris)}</object>` +
+      `<object id="${ASM}" p:UUID="${uuid()}" type="model"><components>` +
+      `<component p:path="/3D/3dmodel.model" objectid="${WHITE}" p:UUID="${uuid()}" transform="${T}"/>` +
+      `<component p:path="/3D/3dmodel.model" objectid="${BLACK}" p:UUID="${uuid()}" transform="${T}"/>` +
+      `</components></object>` +
       `</resources>` +
-      `<build><item objectid="2"/><item objectid="3"/></build>` +
+      `<build p:UUID="${uuid()}"><item objectid="${ASM}" p:UUID="${uuid()}" transform="${T}" printable="1"/></build>` +
       `</model>`;
+
+    const settings =
+      `<?xml version="1.0" encoding="UTF-8"?>\n` +
+      `<config>` +
+      `<object id="${ASM}">` +
+      `<metadata key="name" value="${name}"/>` +
+      `<metadata key="extruder" value="1"/>` +
+      `<part id="${WHITE}" subtype="normal_part">` +
+      `<metadata key="name" value="cube"/><metadata key="extruder" value="1"/></part>` +
+      `<part id="${BLACK}" subtype="normal_part">` +
+      `<metadata key="name" value="marker"/><metadata key="extruder" value="2"/></part>` +
+      `</object></config>`;
 
     const contentTypes =
       `<?xml version="1.0" encoding="UTF-8"?>\n` +
       `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
       `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
       `<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>` +
+      `<Default Extension="config" ContentType="application/xml"/>` +
       `</Types>`;
 
     const rels =
@@ -249,10 +290,10 @@
       "[Content_Types].xml": enc(contentTypes),
       "_rels/.rels": enc(rels),
       "3D/3dmodel.model": enc(model),
+      "Metadata/model_settings.config": enc(settings),
     };
     const zipped = global.fflate.zipSync(files, { level: 6 });
-    download(zipped, (opts.name || "marker-solid") + ".3mf",
-      "model/3mf");
+    download(zipped, name + ".3mf", "model/3mf");
   }
 
   // ---- SVG net sheet -----------------------------------------------------
