@@ -134,8 +134,8 @@ textarea { resize: vertical; }
 
 /* ---------- stage / preview ---------- */
 .stage { position: relative; overflow: hidden; }
-#preview { position: absolute; inset: 0; }
-#preview canvas { display: block; }
+#preview { position: absolute; inset: 0; touch-action: none; }
+#preview canvas { display: block; touch-action: none; }
 
 .overlay {
   position: absolute;
@@ -168,16 +168,8 @@ textarea { resize: vertical; }
   line-height: 1.5;
 }
 
-/* ---------- responsive ---------- */
-@media (max-width: 820px) {
-  .layout {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 60vh;
-    height: auto;
-  }
-  .panel { border-right: none; border-bottom: 1px solid var(--line); max-height: none; }
-  .stage { height: 60vh; }
-}
+/* responsive / mobile rules are defined at the end of this file, after all
+   base rules, so their media-query overrides win on source order */
 
 /* ---------- copy button on the info overlay ---------- */
 #metrics-box { display: flex; flex-direction: column; align-items: stretch; pointer-events: none; }
@@ -289,3 +281,43 @@ pre.code code { white-space: pre; color: #d7dce2; }
 .hl-fn  { color: #7fd7c4; }
 .hl-str { color: #c3e88d; }
 .hl-num { color: #f78c6c; }
+
+/* ---------- responsive / mobile ---------- */
+@media (max-width: 820px) {
+  .layout {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+  /* keep the 3D preview pinned at the top while the controls scroll below */
+  .stage {
+    order: 1;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    height: 46vh;
+    min-height: 240px;
+    border-bottom: 1px solid var(--line);
+  }
+  .panel {
+    order: 2;
+    border-right: none;
+    height: auto;
+    overflow: visible;
+  }
+  /* 16px controls prevent iOS focus-zoom and give bigger touch targets */
+  input[type="number"], select, textarea { font-size: 16px; }
+  .export-grid button, .seg button, .btn-secondary { padding: 11px 8px; }
+}
+
+@media (max-width: 480px) {
+  .topbar { padding: 10px 14px; }
+  .topbar h1 { font-size: 15.5px; }
+  .panel { padding: 4px 12px 30px; }
+  .stage { height: 42vh; min-height: 220px; }
+  .overlay { font-size: 11px; padding: 7px 10px; max-width: 66%; }
+  /* full-screen modal on phones */
+  .modal-backdrop { padding: 0; align-items: stretch; }
+  .modal { width: 100%; max-height: 100vh; border-radius: 0; }
+  .modal-textarea { min-height: 44vh; font-size: 16px; }
+}
