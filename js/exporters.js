@@ -256,11 +256,22 @@
       `<build><item objectid="2"/><item objectid="3"/></build>` +
       `</model>`;
 
+    // Bambu Studio / Orca: pre-assign filament 1 to the cube and filament 2 to
+    // the marker so the file opens already two-coloured. This is extra metadata
+    // only -- the standard geometry above still loads if a slicer ignores it.
+    const settings =
+      `<?xml version="1.0" encoding="UTF-8"?>\n` +
+      `<config>` +
+      `<object id="2"><metadata key="name" value="cube"/><metadata key="extruder" value="1"/></object>` +
+      `<object id="3"><metadata key="name" value="marker"/><metadata key="extruder" value="2"/></object>` +
+      `</config>`;
+
     const contentTypes =
       `<?xml version="1.0" encoding="UTF-8"?>\n` +
       `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
       `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
       `<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>` +
+      `<Default Extension="config" ContentType="application/xml"/>` +
       `</Types>`;
 
     const rels =
@@ -275,6 +286,7 @@
       "[Content_Types].xml": enc(contentTypes),
       "_rels/.rels": enc(rels),
       "3D/3dmodel.model": enc(model),
+      "Metadata/model_settings.config": enc(settings),
     };
     const zipped = global.fflate.zipSync(files, { level: 6 });
     download(zipped, name + ".3mf", "model/3mf");
