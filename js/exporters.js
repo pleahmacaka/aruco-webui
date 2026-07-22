@@ -152,6 +152,33 @@
       "model/stl");
   }
 
+  // ---- STL, colour-separated (two files, flush 2-colour) -----------------
+  // STL has no material info, so colour separation is done with one file per
+  // colour. Both meshes share the same origin, so they align automatically.
+  function exportSTLColorZip(solid, grids, opts) {
+    opts = opts || {};
+    const tileH = opts.tileHeightMm == null ? 1.0 : opts.tileHeightMm;
+    const { white, black } = cellTris(solid, grids, tileH, 0); // flush tiles
+    const whiteTris = bodyTris(solid).concat(white);
+    const name = opts.name || "marker-solid";
+    const readme =
+      "Two-colour print from two STL files\r\n" +
+      "===================================\r\n\r\n" +
+      name + "_white.stl  ->  light / white filament\r\n" +
+      name + "_black.stl  ->  dark / black filament\r\n\r\n" +
+      "Both files use the same origin, so they line up automatically.\r\n" +
+      "In your slicer: load both files and choose \"load as a single object\r\n" +
+      "with multiple parts\" (Prusa/Bambu), or add one object then right-click\r\n" +
+      "> Add part > the other file. Then assign a different filament / colour\r\n" +
+      "to each part and slice.\r\n";
+    const files = {};
+    files[name + "_white.stl"] = trisToSTL(whiteTris);
+    files[name + "_black.stl"] = trisToSTL(black);
+    files["HOW-TO.txt"] = new TextEncoder().encode(readme);
+    const zipped = global.fflate.zipSync(files, { level: 6 });
+    download(zipped, name + "_stl_2colour.zip", "application/zip");
+  }
+
   // ---- 3MF (multi-material, flush 2-colour) ------------------------------
 
   function meshXML(tris) {
@@ -311,6 +338,7 @@
 
   global.Exporters = {
     exportSTL,
+    exportSTLColorZip,
     build3MF,
     exportNetSVG,
     buildNetSVG,
