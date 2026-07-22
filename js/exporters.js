@@ -157,9 +157,10 @@
   // colour. Both meshes share the same origin, so they align automatically.
   function exportSTLColorZip(solid, grids, opts) {
     opts = opts || {};
-    const tileH = opts.tileHeightMm == null ? 1.0 : opts.tileHeightMm;
-    const { white, black } = cellTris(solid, grids, tileH, 0); // flush tiles
-    const whiteTris = bodyTris(solid).concat(white);
+    const h = opts.tileHeightMm == null ? 1.0 : opts.tileHeightMm;
+    // white = plain solid body; black = only the marker's black cells (raised)
+    const { black } = cellTris(solid, grids, 0, h);
+    const whiteTris = bodyTris(solid);
     const name = opts.name || "marker-solid";
     const readme =
       "Two-colour print from two STL files\r\n" +
@@ -208,9 +209,11 @@
 
   function build3MF(solid, grids, opts) {
     opts = opts || {};
-    const baseH = opts.tileHeightMm == null ? 1.0 : opts.tileHeightMm;
-    const { white, black } = cellTris(solid, grids, baseH, 0); // flush tiles
-    const whiteTris = bodyTris(solid).concat(white);
+    const h = opts.tileHeightMm == null ? 1.0 : opts.tileHeightMm;
+    // white = the plain solid body; black = only the marker's black cells,
+    // raised as a thin layer -> a white cube with a black marker.
+    const { black } = cellTris(solid, grids, 0, h);
+    const whiteTris = bodyTris(solid);
 
     const model =
       `<?xml version="1.0" encoding="UTF-8"?>\n` +
