@@ -32,7 +32,7 @@
       "shape-buttons", "shape-hint", "dict", "dict-count",
       "start-id", "manual-ids", "auto-field", "manual-field", "btn-random",
       "size", "quiet", "margin", "feat-h", "tile-h",
-      "btn-stl", "btn-stl2", "btn-svg", "btn-png", "btn-snap",
+      "btn-stl", "btn-stl2", "btn-3mf", "btn-svg", "btn-png", "btn-snap",
       "btn-code", "btn-copy-info",
       "json-editor", "json-status", "btn-json-copy", "btn-json-download",
       "btn-json-import", "json-file",
@@ -535,6 +535,14 @@
     el["btn-stl2"].onclick = () => {
       if (!state) return;
       Exporters.exportSTLColorZip(state.solid, state.grids, {
+        tileHeightMm: state.cfg.tileH,
+        style: state.cfg.markerStyle,
+        name: baseName(),
+      });
+    };
+    el["btn-3mf"].onclick = () => {
+      if (!state) return;
+      Exporters.build3MF(state.solid, state.grids, {
         tileHeightMm: state.cfg.tileH,
         style: state.cfg.markerStyle,
         name: baseName(),

@@ -207,6 +207,79 @@
     download(zipped, name + "_stl_2colour.zip", "application/zip");
   }
 
+  // ---- 3MF (single file, two colours) ------------------------------------
+  // Plain core-3MF: two coloured objects (white cube + black marker) in one
+  // file. Standard format, so it opens in Bambu Studio / Prusa / Cura with the
+  // geometry intact; click the marker part and give it a second filament.
+  function meshXML(tris) {
+    const map = new Map();
+    const verts = [];
+    const key = (p) =>
+      p[0].toFixed(4) + "," + p[1].toFixed(4) + "," + p[2].toFixed(4);
+    function idx(p) {
+      const k = key(p);
+      let i = map.get(k);
+      if (i === undefined) {
+        i = verts.length;
+        map.set(k, i);
+        verts.push(p);
+      }
+      return i;
+    }
+    const tri = tris.map((t) => [idx(t[0]), idx(t[1]), idx(t[2])]);
+    let vx = "";
+    for (const p of verts)
+      vx += `<vertex x="${p[0].toFixed(4)}" y="${p[1].toFixed(4)}" z="${p[2].toFixed(4)}"/>`;
+    let tx = "";
+    for (const t of tri) tx += `<triangle v1="${t[0]}" v2="${t[1]}" v3="${t[2]}"/>`;
+    return `<mesh><vertices>${vx}</vertices><triangles>${tx}</triangles></mesh>`;
+  }
+
+  function build3MF(solid, grids, opts) {
+    opts = opts || {};
+    const h = opts.tileHeightMm == null ? 1.0 : opts.tileHeightMm;
+    const { whiteTris, blackTris } = twoColorTris(solid, grids, h, opts.style);
+    const name = opts.name || "marker-solid";
+
+    const model =
+      `<?xml version="1.0" encoding="UTF-8"?>\n` +
+      `<model unit="millimeter" xml:lang="en-US" ` +
+      `xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">` +
+      `<resources>` +
+      `<basematerials id="1">` +
+      `<base name="white" displaycolor="#F2F2F2FF"/>` +
+      `<base name="black" displaycolor="#101010FF"/>` +
+      `</basematerials>` +
+      `<object id="2" name="cube" type="model" pid="1" pindex="0">${meshXML(whiteTris)}</object>` +
+      `<object id="3" name="marker" type="model" pid="1" pindex="1">${meshXML(blackTris)}</object>` +
+      `</resources>` +
+      `<build><item objectid="2"/><item objectid="3"/></build>` +
+      `</model>`;
+
+    const contentTypes =
+      `<?xml version="1.0" encoding="UTF-8"?>\n` +
+      `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+      `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+      `<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>` +
+      `</Types>`;
+
+    const rels =
+      `<?xml version="1.0" encoding="UTF-8"?>\n` +
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+      `<Relationship Target="/3D/3dmodel.model" Id="rel0" ` +
+      `Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>` +
+      `</Relationships>`;
+
+    const enc = (s) => new TextEncoder().encode(s);
+    const files = {
+      "[Content_Types].xml": enc(contentTypes),
+      "_rels/.rels": enc(rels),
+      "3D/3dmodel.model": enc(model),
+    };
+    const zipped = global.fflate.zipSync(files, { level: 6 });
+    download(zipped, name + ".3mf", "model/3mf");
+  }
+
   // ---- SVG net sheet -----------------------------------------------------
 
   function markerSVG(grid, sizeMm, x, y) {
@@ -294,6 +367,7 @@
   global.Exporters = {
     exportSTL,
     exportSTLColorZip,
+    build3MF,
     exportNetSVG,
     buildNetSVG,
     exportFacePNGZip,

@@ -30,9 +30,12 @@ filled edge-to-edge; other faces get the largest safely-inscribed square).
   - **STL (1-colour):** solid body with the black modules raised as a tactile
     relief — single-filament print or paint-fill.
   - **STL (2-colour):** a ZIP with two aligned meshes — the white cube and the
-    black marker — plus a HOW-TO. Load both into your slicer (Bambu / Prusa /
-    Cura), make the marker a part of the cube, and give it a second filament.
-    Marker style can be **Raised** or **Flush**.
+    black marker — plus a HOW-TO. Load both into your slicer, make the marker a
+    part of the cube, and give it a second filament.
+  - **3MF (2-colour, one file):** a single standard 3MF holding the white cube
+    and black marker as two coloured objects. Opens in Bambu Studio / Prusa /
+    Cura with the geometry intact; click the marker and give it a second
+    filament. Marker style (Raised / Flush) applies to both 2-colour exports.
   - **SVG net:** every face marker at true millimetre size on one sheet —
     print on a sticker/label or laser-cut, then glue onto a printed blank.
   - **Face PNGs:** a ZIP of one PNG per face.
