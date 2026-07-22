@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Polyhedron ArUco Marker Generator</title>
+  <meta name="description"
+    content="Generate 3D-printable multi-face ArUco marker cubes and polyhedra (tetrahedron, cube, octahedron, dodecahedron, icosahedron)." />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1>Polyhedron ArUco Marker Generator</h1>
+  </header>
+
+  <main class="layout">
+    <!-- ---------- controls ---------- -->
+    <aside class="panel" id="controls">
+      <section class="group">
+        <h2>Shape</h2>
+        <div class="seg" id="shape-buttons" role="group" aria-label="Solid">
+          <button type="button" data-faces="4">Tetra&middot;4</button>
+          <button type="button" data-faces="6" class="active">Cube&middot;6</button>
+          <button type="button" data-faces="8">Octa&middot;8</button>
+          <button type="button" data-faces="12">Dodeca&middot;12</button>
+          <button type="button" data-faces="20">Icosa&middot;20</button>
+        </div>
+        <p class="hint" id="shape-hint"></p>
+      </section>
+
+      <section class="group">
+        <h2>Marker dictionary</h2>
+        <div class="field">
+          <label for="dict">Family</label>
+          <select id="dict"></select>
+        </div>
+        <div class="field">
+          <label for="dict-count">Dictionary size</label>
+          <select id="dict-count"></select>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2>Marker IDs</h2>
+        <div class="radio-row">
+          <label><input type="radio" name="idmode" value="auto" checked /> Auto (sequential)</label>
+          <label><input type="radio" name="idmode" value="manual" /> Manual</label>
+        </div>
+        <div class="field" id="auto-field">
+          <label for="start-id">Start ID</label>
+          <input type="number" id="start-id" value="0" min="-2" step="1" />
+        </div>
+        <div class="field hidden" id="manual-field">
+          <label for="manual-ids">IDs per face (comma-separated)</label>
+          <textarea id="manual-ids" rows="3" placeholder="0, 1, 2, 3, 4, 5"></textarea>
+        </div>
+        <button type="button" class="btn-secondary" id="btn-random">Randomize IDs</button>
+      </section>
+
+      <section class="group">
+        <h2>Dimensions</h2>
+        <div class="field">
+          <label for="size">Marker size (mm)</label>
+          <input type="number" id="size" value="40" min="5" max="500" step="1" />
+        </div>
+        <div class="field">
+          <label for="quiet">White quiet zone (cells)</label>
+          <select id="quiet">
+            <option value="0">0</option>
+            <option value="1" selected>1</option>
+            <option value="2">2</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="margin">Marker fill on face (%)</label>
+          <input type="number" id="margin" value="92" min="40" max="100" step="1" />
+        </div>
+      </section>
+
+      <section class="group">
+        <h2>3D print options</h2>
+        <div class="field">
+          <label for="feat-h">STL relief height (mm)</label>
+          <input type="number" id="feat-h" value="0.8" min="0.1" max="10" step="0.1" />
+        </div>
+        <div class="field">
+          <label for="tile-h">3MF tile height (mm)</label>
+          <input type="number" id="tile-h" value="1.0" min="0.2" max="10" step="0.1" />
+        </div>
+      </section>
+
+      <section class="group">
+        <h2>Export</h2>
+        <div class="export-grid">
+          <button type="button" id="btn-stl">STL (single)</button>
+          <button type="button" id="btn-3mf">3MF (2-colour)</button>
+          <button type="button" id="btn-svg">SVG net</button>
+          <button type="button" id="btn-png">Face PNGs</button>
+          <button type="button" id="btn-snap">Preview PNG</button>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2>Config &amp; code</h2>
+        <div class="export-grid">
+          <button type="button" id="btn-config">Config JSON</button>
+          <button type="button" id="btn-code">cv2 code</button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- ---------- preview ---------- -->
+    <section class="stage">
+      <div id="preview"></div>
+      <div class="overlay" id="metrics-box">
+        <button type="button" id="btn-copy-info" class="icon-btn" title="Copy info">&#10697; copy</button>
+        <div id="metrics"></div>
+      </div>
+      <div class="warn" id="warn" hidden></div>
+    </section>
+  </main>
+
+  <!-- modal: config editor / code viewer -->
+  <div class="modal-backdrop hidden" id="modal">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <span id="modal-title"></span>
+        <button type="button" id="modal-close" class="icon-btn" title="Close">&#10005;</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-actions" id="modal-actions"></div>
+    </div>
+  </div>
+
+  <!-- libraries -->
+  <script src="js/vendor/three.min.js"></script>
+  <script src="js/vendor/OrbitControls.js"></script>
+  <script src="js/vendor/fflate.min.js"></script>
+  <!-- data + app (order matters: plain globals, no modules) -->
+  <script src="js/dictionaries.js"></script>
+  <script src="js/aruco.js"></script>
+  <script src="js/polyhedra.js"></script>
+  <script src="js/preview.js"></script>
+  <script src="js/exporters.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

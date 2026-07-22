@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""
+Generate a compact, embeddable ArUco/AprilTag dictionary file for the
+polyhedron marker generator.
+
+The marker bit patterns are read from OpenCV's predefined dictionaries.
+
+Output: ../js/dictionaries.js  ->  window.ARUCO_DICTS = { ... }
+
+Packing: for each marker the inner markerSize*markerSize data bits are read
+(row-major, 1 = white / 0 = black), packed MSB-first into ceil(N*N/8) bytes,
+all markers of a family concatenated, then base64-encoded. The surrounding
+1-cell black border is NOT stored (it is constant) and is added at render time.
+"""
+import base64
+import json
+import sys
+
+import cv2
+import numpy as np
+
+aruco = cv2.aruco
+
+
+def get_predefined(const):
+    if hasattr(aruco, "getPredefinedDictionary"):
+        return aruco.getPredefinedDictionary(const)
+    return aruco.Dictionary_get(const)  # very old API fallback
+
+
+def render_marker(dic, idx, side_cells, scale=10):
+    """Return a (side_cells*scale) square uint8 image, border = 1 cell."""
+    px = side_cells * scale
+    if hasattr(aruco, "generateImageMarker"):
+        return aruco.generateImageMarker(dic, idx, px, borderBits=1)
+    return aruco.drawMarker(dic, idx, px, borderBits=1)
+
+
+def marker_data_bits(dic, idx, msize, scale=10):
+    """markerSize x markerSize array of data bits (1 = white)."""
+    side = msize + 2  # +1 cell border on every edge
+    img = render_marker(dic, idx, side, scale)
+    bits = np.zeros((msize, msize), dtype=np.uint8)
+    for r in range(msize):
+        for c in range(msize):
+            yy = int((r + 1 + 0.5) * scale)
+            xx = int((c + 1 + 0.5) * scale)
+            bits[r, c] = 1 if img[yy, xx] > 127 else 0
+    return bits
+
+
+def pack_family(dic, msize, count):
+    """Pack `count` markers into base64. Returns (b64, list_of_bitstrings)."""
+    nbits = msize * msize
+    nbytes = (nbits + 7) // 8
+    buf = bytearray()
+    bitstrings = []
+    for idx in range(count):
+        bits = marker_data_bits(dic, idx, msize).flatten()
+        bitstrings.append("".join(str(int(b)) for b in bits))
+        byte_arr = bytearray(nbytes)
+        for i, b in enumerate(bits):
+            if b:
+                byte_arr[i >> 3] |= 0x80 >> (i & 7)
+        buf.extend(byte_arr)
+    return base64.b64encode(bytes(buf)).decode("ascii"), bitstrings
+
+
+def const(name):
+    return getattr(aruco, name, None)
+
+
+# (js-key, opencv-const-name for the largest set, markerSize, [selectable counts])
+FAMILIES = [
+    ("4X4", "DICT_4X4_1000", 4, [50, 100, 250, 1000]),
+    ("5X5", "DICT_5X5_1000", 5, [50, 100, 250, 1000]),
+    ("6X6", "DICT_6X6_1000", 6, [50, 100, 250, 1000]),
+    ("7X7", "DICT_7X7_1000", 7, [50, 100, 250, 1000]),
+    ("ARUCO_ORIGINAL", "DICT_ARUCO_ORIGINAL", 5, [1024]),
+    ("APRILTAG_16h5", "DICT_APRILTAG_16h5", 4, [30]),
+    ("APRILTAG_25h9", "DICT_APRILTAG_25h9", 5, [35]),
+    ("APRILTAG_36h11", "DICT_APRILTAG_36h11", 6, [587]),
+]
+
+# Sanity: verify the NxN families are nested (DICT_NxN_50 == first 50 of _1000)
+NEST_CHECK = [
+    ("DICT_4X4_50", "DICT_4X4_1000", 4, 50),
+    ("DICT_5X5_250", "DICT_5X5_1000", 5, 250),
+    ("DICT_6X6_100", "DICT_6X6_1000", 6, 100),
+    ("DICT_7X7_50", "DICT_7X7_1000", 7, 50),
+]
+
+
+def verify_nesting():
+    ok = True
+    for small, big, msize, n in NEST_CHECK:
+        cs, cb = const(small), const(big)
+        if cs is None or cb is None:
+            print(f"  ! skip {small}/{big} (missing in this OpenCV build)")
+            continue
+        ds, db = get_predefined(cs), get_predefined(cb)
+        mismatch = 0
+        for i in range(n):
+            a = marker_data_bits(ds, i, msize)
+            b = marker_data_bits(db, i, msize)
+            if not np.array_equal(a, b):
+                mismatch += 1
+        status = "OK" if mismatch == 0 else f"MISMATCH x{mismatch}"
+        print(f"  nesting {small} ⊂ {big}: {status}")
+        ok = ok and mismatch == 0
+    return ok
+
+
+def main():
+    print("OpenCV", cv2.__version__)
+    print("Verifying predefined-dictionary nesting ...")
+    nested = verify_nesting()
+    if not nested:
+        print("  WARNING: families are NOT nested; sub-counts may be wrong.")
+
+    out = {}
+    meta = {}
+    for key, const_name, msize, counts in FAMILIES:
+        c = const(const_name)
+        if c is None:
+            print(f"  ! {const_name} not available, skipping")
+            continue
+        dic = get_predefined(c)
+        maxc = max(counts)
+        b64, _ = pack_family(dic, msize, maxc)
+        out[key] = {
+            "markerSize": msize,
+            "counts": counts,
+            "max": maxc,
+            "data": b64,
+        }
+        meta[key] = f"{len(b64)} b64 chars, {maxc} markers"
+        print(f"  packed {key:16s} size={msize} count={maxc:4d}  ({len(b64)} b64 chars)")
+
+    js_path = sys.argv[1] if len(sys.argv) > 1 else "../js/dictionaries.js"
+    payload = json.dumps(out, separators=(",", ":"))
+    header = (
+        "// Auto-generated by tools/gen_dicts.py from OpenCV predefined\n"
+        "// dictionaries. Each family: markerSize, selectable counts, and\n"
+        "// base64-packed row-major data bits (1=white); the constant 1-cell\n"
+        "// black border is added at render time.\n"
+    )
+    with open(js_path, "w") as f:
+        f.write(header)
+        f.write("window.ARUCO_DICTS = ")
+        f.write(payload)
+        f.write(";\n")
+    total = len(payload)
+    print(f"\nWrote {js_path}  ({total} bytes of data)")
+
+
+if __name__ == "__main__":
+    main()

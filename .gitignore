@@ -1,0 +1,6 @@
+# OS / editor cruft
+.DS_Store
+*~
+# local tooling
+__pycache__/
+*.pyc
